@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Garden Connect 4</title>
+<meta name="claude:search" content="A Connect 4 (four in a row) game played in the browser against a computer bot with easy, medium and hard difficulties. Drop red discs into a blue board standing in an illustrated garden, undo moves, choose who starts and keep score against each bot.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap">
+<style>
+:root{color-scheme:light dark;
+--sky:light-dark(#7fd3f7,#101c4a);--low:light-dark(#e2f7ff,#3a4b94);--sun:light-dark(#fff3a8,#f3f1dc);
+--far:light-dark(#a5dc9a,#24508a);--mid:light-dark(#6cc268,#1b4a63);--lawn:light-dark(#3f9f4b,#123b3c);
+--ink:light-dark(#0c2350,#fff);--card:light-dark(#fff,#16245c);--line:light-dark(#0c235040,#ffffff55);
+--pick:light-dark(#0c2350,#fff);--onpick:light-dark(#fff,#0c2350)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--lawn);color:var(--ink);font:600 16px/1.45 Nunito,system-ui,sans-serif;overflow-x:clip}
+#scene{position:fixed;inset:0;width:100%;height:100%;z-index:-1}
+main{min-height:100%;max-width:1080px;margin:auto;padding:20px 16px;display:grid;gap:12px 48px;align-content:center;justify-content:center;
+grid-template:"head" "bots" "play" "tools"/minmax(0,500px)}
+header{grid-area:head}#bots{grid-area:bots}#play{grid-area:play}#tools{grid-area:tools}
+h1{font:400 clamp(32px,5vw,52px)/1.05 "Lilita One",Nunito,sans-serif;margin:0}
+#status{margin:4px 0 0;font-size:18px;font-weight:800;min-height:1.45em}
+fieldset{border:0;margin:0;padding:0}legend{padding:0;margin-bottom:6px;font-weight:800}
+#bots div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+label{position:relative;display:grid;cursor:pointer;background:var(--card);border-radius:14px;padding:8px;align-items:center;justify-items:center;text-align:center;line-height:1.25}
+label input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+label:has(:checked){background:var(--pick);color:var(--onpick)}
+:is(label:has(:focus-visible),button:focus-visible){outline:3px solid #ffd21f;outline-offset:2px}
+label svg{width:44px;height:44px}label b{font-size:17px;font-weight:800}label small{font-size:13px}label .about{display:none}
+#play{position:relative;width:100%;max-width:min(500px,calc((100dvh - 60px)*.9));margin:auto}
+#play>svg{display:block;width:100%;overflow:visible}
+#cols{position:absolute;inset:0 2.7% 8%;display:grid;grid-template-columns:repeat(7,1fr)}
+#cols button{background:none;border:0;border-radius:12px;padding:0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#cols button[aria-disabled=true]{cursor:default}
+#tools{background:var(--card);border-radius:18px;padding:14px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#tools fieldset{grid-column:1/-1}#tools fieldset div{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#tools label{min-height:44px;border:2px solid var(--line);border-radius:12px;font-weight:800}
+#tools>button{min-height:48px;border-radius:12px;border:2px solid var(--line);background:none;color:inherit;font:800 16px Nunito,system-ui,sans-serif;cursor:pointer}
+#tools>#new{background:#d8232f;border-color:#d8232f;color:#fff}
+#tools>button:disabled{opacity:.5;cursor:default}
+dl{grid-column:1/-1;margin:0;display:grid;grid-template-columns:repeat(3,1fr);text-align:center}
+dl div{display:flex;flex-direction:column-reverse}dt{font-size:14px}dd{margin:0;font:400 30px/1.1 "Lilita One",Nunito,sans-serif}
+#win circle{fill:none;stroke:#fff;stroke-width:9;animation:pulse .7s ease-in-out infinite alternate}
+@keyframes pulse{to{stroke-opacity:.35}}
+@media(min-width:861px){main{grid-template:"play head" auto "play bots" auto "play tools" auto/minmax(0,540px) minmax(0,360px);gap:18px 56px}
+#play{max-width:min(540px,calc((100dvh - 60px)*.9))}
+#bots div{grid-template-columns:1fr}label:has(.about){grid-template-columns:52px 1fr;justify-items:start;text-align:left;column-gap:10px}
+label:has(.about) svg{grid-row:1/3;width:52px;height:52px}label small{display:none}label .about{display:block;font-size:14px}}
+@media(prefers-reduced-motion:reduce){#win circle{animation:none}}
+</style>
+</head>
+<body>
+<svg id="scene" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+<defs><linearGradient id="g" x2="0" y2="1"><stop style="stop-color:var(--sky)"/><stop offset=".75" style="stop-color:var(--low)"/></linearGradient></defs>
+<path fill="url(#g)" d="M0 0h1200v800H0z"/><circle cx="1110" cy="96" r="58" fill="var(--sun)"/>
+<g fill="var(--low)"><path d="M90 210a38 38 0 0 1 40-52 58 58 0 0 1 108-8 44 44 0 0 1 60 60z"/><path d="M690 100a28 28 0 0 1 34-34 42 42 0 0 1 78 0 32 32 0 0 1 38 34z"/></g>
+<path fill="var(--far)" d="M0 520Q180 380 400 490T820 450T1200 480V800H0z"/>
+<path fill="var(--mid)" d="M0 610Q260 500 560 600T1200 560V800H0z"/>
+<g fill="var(--lawn)"><path d="M62 590h14v90H62zM1118 560h16v110h-16z"/><circle cx="69" cy="555" r="58"/><circle cx="1126" cy="520" r="70"/></g>
+<path fill="var(--lawn)" d="M0 690Q320 620 640 675T1200 650V800H0z"/>
+<g fill="#fff"><circle cx="150" cy="740" r="6"/><circle cx="240" cy="765" r="6"/><circle cx="1010" cy="735" r="6"/><circle cx="1090" cy="768" r="6"/></g>
+</svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="you" viewBox="-44 -44 88 88"><circle r="44" fill="#a3131f"/><circle r="41" cy="-3" fill="#e5303b"/><circle r="32" fill="#c71f2c"/><path fill="#ff7a78" d="M0-23 6.800-8.500 22-7 10.500 3.500 14 19 0 11-14 19-10.500 3.500-22-7-6.800-8.500z"/></symbol>
+<symbol id="base" viewBox="-44 -44 88 88"><circle r="44" fill="#cf8a00"/><circle r="41" cy="-3" fill="#ffd21f"/><circle r="33" fill="#ffe26a"/></symbol>
+<symbol id="easy" viewBox="-44 -44 88 88"><use href="#base" x="-44" y="-44" width="88" height="88"/><g fill="#4a2c00"><circle cx="-12" cy="-7" r="6"/><circle cx="12" cy="-7" r="6"/><path d="M-15 7h30a15 15 0 0 1-30 0z"/></g></symbol>
+<symbol id="medium" viewBox="-44 -44 88 88"><use href="#base" x="-44" y="-44" width="88" height="88"/><g fill="none" stroke="#4a2c00" stroke-width="5" stroke-linecap="round"><circle cx="-12" cy="-4" r="9"/><circle cx="12" cy="-4" r="9"/><path d="M-9 16H9"/></g></symbol>
+<symbol id="hard" viewBox="-44 -44 88 88"><use href="#base" x="-44" y="-44" width="88" height="88"/><g fill="#4a2c00"><path d="M-23-15-3-5q-5 11-13 6zM23-15 3-5q5 11 13 6z"/><path d="M-13 17q14 1 26-9-7 18-26 9z"/></g></symbol>
+</defs></svg>
+<main>
+<header><h1>Connect 4</h1><p id="status" role="status">Your turn</p></header>
+<fieldset id="bots"><legend>Choose a bot</legend><div></div></fieldset>
+<section id="play" aria-label="Board">
+<svg viewBox="0 0 740 790" aria-hidden="true"><defs>
+<mask id="holes"><path fill="#fff" d="M0 0h740v790H0z"/><g id="cut"></g></mask>
+<linearGradient id="blue" x2="0" y2="1"><stop stop-color="#2f6bf0"/><stop offset="1" stop-color="#1745bd"/></linearGradient></defs>
+<path fill="#0f2f86" d="M-14 700h58v82h-74zM696 700h58l16 82h-74z"/>
+<g id="ghost"></g><g id="discs"></g>
+<g mask="url(#holes)"><rect y="100" width="740" height="650" rx="34" fill="#0f2f86"/><rect y="100" width="740" height="636" rx="34" fill="url(#blue)"/><path fill="none" stroke="#7da6ff" stroke-width="6" stroke-linecap="round" d="M34 106h672"/></g>
+<g id="rims" fill="none" stroke="#123a9f" stroke-width="7"></g><g id="win"></g></svg>
+<div id="cols"></div></section>
+<section id="tools" aria-label="Game controls">
+<fieldset><legend>Who starts?</legend><div>
+<label><input type="radio" name="first" id="first-you" value="you" checked>You</label><label><input type="radio" name="first" id="first-bot" value="bot">Bot</label></div></fieldset>
+<button id="undo">Undo</button><button id="new">New game</button>
+<dl aria-label="Score against this bot"><div><dt>You</dt><dd id="s0">0</dd></div><div><dt>Draws</dt><dd id="s1">0</dd></div><div><dt id="botname">Bot</dt><dd id="s2">0</dd></div></dl>
+</section>
+</main>
+<script src="engine.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id), KEY = 'connect4';
+const BOTS = {
+  easy: { name: 'Pip', label: 'Easy', about: 'Often misses your threats' },
+  medium: { name: 'Moss', label: 'Medium', about: 'Thinks four moves ahead' },
+  hard: { name: 'Vex', label: 'Hard', about: 'Searches as deep as it can' },
+};
+const engine = createEngine(), calm = matchMedia('(prefers-reduced-motion:reduce)');
+const x = c => 70 + c * 100, y = r => 670 - r * 100;
+
+$('bots').querySelector('div').innerHTML = Object.entries(BOTS).map(([k, b]) =>
+  `<label><input type="radio" name="bot" id="bot-${k}" value="${k}"><svg aria-hidden="true"><use href="#${k}"/></svg><b>${b.label}</b><small>${b.name}</small><span class="about">${b.name}. ${b.about}</span></label>`).join('');
+$('cols').innerHTML = Array.from({ length: 7 }, (_, c) => `<button data-c="${c}"></button>`).join('');
+const spots = Array.from({ length: 42 }, (_, i) => `cx="${x(i % 7)}" cy="${y(Math.floor(i / 7))}"`);
+$('cut').innerHTML = spots.map(p => `<circle ${p} r="41"/>`).join('');
+$('rims').innerHTML = spots.map(p => `<circle ${p} r="42"/>`).join('');
+const buttons = [...$('cols').children];
+
+// --- State. `moves` is the list of columns played; everything else follows from it.
+const blank = () => ({ easy: [0, 0, 0], medium: [0, 0, 0], hard: [0, 0, 0] });
+let S = { level: 'easy', first: 'you', human: 0, moves: [], scores: blank() };
+try {
+  const old = JSON.parse(localStorage.getItem(KEY));
+  if (old && BOTS[old.level] && Array.isArray(old.moves)) S = { ...S, ...old, scores: { ...blank(), ...old.scores } };
+} catch {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+
+let game = engine.status(S.moves), hover = -1, turn = 0;
+const humanTurn = () => !game.over && S.moves.length % 2 === S.human;
+
+// --- Bot. Runs in a worker so the page stays smooth, or here if workers are blocked.
+let worker = null, waiting = null;
+try {
+  worker = new Worker(URL.createObjectURL(new Blob(
+    [`const e=(${createEngine})();onmessage=m=>postMessage({id:m.data.id,c:e.choose(m.data.moves,m.data.level)})`],
+    { type: 'text/javascript' })));
+  worker.onmessage = m => waiting?.(m.data);
+  worker.onerror = () => { worker = null; if (!humanTurn() && !game.over) askBot(); };
+} catch {}
+
+function askBot() {
+  const id = ++turn, began = Date.now();
+  waiting = m => {
+    if (m.id !== turn) return; // undone or restarted meanwhile
+    setTimeout(() => { if (m.id === turn) drop(m.c); }, Math.max(0, 600 - (Date.now() - began)));
+  };
+  const job = { id, moves: S.moves, level: S.level };
+  if (worker) worker.postMessage(job);
+  else setTimeout(() => { if (id === turn) waiting({ id, c: engine.choose(job.moves, job.level, 500) }); }, 400);
+}
+
+// --- Drawing
+const disc = (who, c, r) => `<use href="#${who}" x="${x(c) - 45}" y="${y(r) - 45}" width="90" height="90"/>`;
+const owner = p => (p === S.human ? 'you' : S.level);
+
+function drawDiscs() {
+  $('discs').innerHTML = game.board.map((p, i) => p === null ? '' : disc(owner(p), i % 7, Math.floor(i / 7))).join('');
+}
+function drawGhost() {
+  $('ghost').innerHTML = humanTurn() && hover >= 0 && game.heights[hover] < 6
+    ? `<use href="#you" x="${x(hover) - 45}" y="4" width="90" height="90"/>` : '';
+}
+function draw() {
+  const bot = BOTS[S.level];
+  $('status').textContent = game.winner !== null
+    ? (game.winner === S.human ? `You beat ${bot.name}!` : `${bot.name} wins this one`)
+    : game.over ? 'A draw: the board is full' : humanTurn() ? 'Your turn' : `${bot.name} is thinking…`;
+  $('win').innerHTML = game.cells.map(i => `<circle ${spots[i]} r="41"/>`).join('');
+  buttons.forEach((b, c) => {
+    const col = [0, 1, 2, 3, 4, 5].map(r => game.board[r * 7 + c]).filter(p => p !== null);
+    b.ariaLabel = `Column ${c + 1}, ${col.length ? 'from the bottom: ' + col.map(p => p === S.human ? 'you' : 'bot').join(', ') : 'empty'}`;
+    b.setAttribute('aria-disabled', !humanTurn() || col.length === 6);
+  });
+  $('undo').disabled = game.over || S.moves.length <= S.human;
+  $('bot-' + S.level).checked = $('first-' + S.first).checked = true;
+  $('botname').textContent = bot.name;
+  S.scores[S.level].forEach((n, i) => { $('s' + i).textContent = n; });
+  drawGhost();
+}
+
+// --- Actions
+function drop(c) {
+  const r = game.heights[c], p = S.moves.length % 2;
+  if (game.over || r >= 6) return;
+  S.moves = [...S.moves, c];
+  game = engine.status(S.moves);
+  $('discs').insertAdjacentHTML('beforeend', disc(owner(p), c, r));
+  if (!calm.matches) {
+    const from = y(r) - 49, up = v => ({ transform: `translateY(${-v}px)` });
+    $('discs').lastElementChild.animate([
+      { ...up(from), easing: 'cubic-bezier(.45,0,.9,.55)' }, { ...up(0), offset: .7, easing: 'ease-out' },
+      { ...up(from * .06), offset: .85, easing: 'ease-in' }, up(0)], 260 + from * .55);
+  }
+  if (game.over) S.scores[S.level][game.winner === null ? 1 : game.winner === S.human ? 0 : 2]++;
+  save(); draw();
+  if (!game.over && !humanTurn()) askBot();
+}
+function reset(moves = []) {
+  turn++;
+  S.moves = moves;
+  if (!moves.length) S.human = S.first === 'you' ? 0 : 1;
+  game = engine.status(S.moves);
+  save(); drawDiscs(); draw();
+  if (!game.over && !humanTurn()) askBot();
+}
+const tryDrop = c => { if (humanTurn()) { hover = c; drop(c); } };
+
+$('cols').addEventListener('click', e => { const b = e.target.closest('button'); if (b) tryDrop(+b.dataset.c); });
+const aim = c => { hover = c; drawGhost(); };
+buttons.forEach((b, c) => {
+  b.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') aim(c); });
+  b.addEventListener('focus', () => aim(c));
+});
+$('cols').addEventListener('pointerleave', () => aim(-1));
+$('cols').addEventListener('keydown', e => {
+  const step = { ArrowLeft: 6, ArrowRight: 1 }[e.key];
+  if (step) { e.preventDefault(); buttons[(buttons.indexOf(document.activeElement) + step) % 7].focus(); }
+});
+addEventListener('keydown', e => {
+  if (/^[1-7]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) tryDrop(e.key - 1);
+});
+$('bots').addEventListener('change', e => { S.level = e.target.value; reset(); });
+$('tools').addEventListener('change', e => { S.first = e.target.value; reset(); });
+$('new').addEventListener('click', () => reset());
+// Step back to the player's previous turn.
+$('undo').addEventListener('click', () => reset(S.moves.slice(0, S.moves.length - (humanTurn() ? 2 : 1))));
+
+if (S.moves.length) reset(S.moves); else reset();
+}
+</script>
+</body>
+</html>
